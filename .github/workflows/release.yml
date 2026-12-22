@@ -1,0 +1,54 @@
+name: Release APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project if uploaded as a zip
+        run: |
+          if [ -f speedlimiter.zip ]; then
+            unzip -o speedlimiter.zip -d src_project
+            cd src_project
+            if [ ! -f settings.gradle ]; then cd "$(dirname "$(find . -name settings.gradle | head -1)")"; fi
+            echo "PROJECT_DIR=$(pwd)" >> $GITHUB_ENV
+          else
+            echo "PROJECT_DIR=$(pwd)" >> $GITHUB_ENV
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          VER=$((100 + ${{ github.run_number }}))
+          echo "VER=$VER" >> $GITHUB_ENV
+          gradle assembleDebug --stacktrace -PverCode=$VER
+          cp app/build/outputs/apk/debug/*.apk ControleurDeVitesse.apk
+
+      - name: Publish release
+        working-directory: ${{ env.PROJECT_DIR }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VER" ControleurDeVitesse.apk --repo "${{ github.repository }}" --title "Version $VER" --notes "Version $VER" --latest
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ControleurDeVitesse-apk
+          path: ${{ env.PROJECT_DIR }}/ControleurDeVitesse.apk
